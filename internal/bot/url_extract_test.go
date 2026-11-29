@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/go-telegram/bot/models"
+	"github.com/stretchr/testify/require"
 )
 
 func TestExtractQuestionURLs_EntityInQuestion(t *testing.T) {
@@ -414,6 +415,15 @@ func TestScanTextURLs_PreservesBalancedPathParens(t *testing.T) {
 	gotWrapped := scanTextURLs("(see " + balanced + ").")
 	if len(gotWrapped) != 1 || gotWrapped[0] != balanced {
 		t.Fatalf("scanTextURLs() = %v, want [%s] (sentence-wrapping punctuation stripped, path parens kept)", gotWrapped, balanced)
+	}
+
+	for _, wrapped := range []string{
+		"[(" + balanced + ")].",
+		"([{<" + balanced + ">}])",
+		"<{[(" + balanced + ")]}>.",
+	} {
+		require.Equal(t, []string{balanced}, scanTextURLs("please "+wrapped+" explain"),
+			"nested sentence wrappers must be removed without altering the URL path: %s", wrapped)
 	}
 }
 

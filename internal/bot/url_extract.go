@@ -249,14 +249,18 @@ func normalizeURLToken(field string) string {
 
 	field = strings.TrimRight(field, ".,!?;:\"'")
 
-	for _, pair := range [...][2]byte{{'(', ')'}, {'[', ']'}, {'{', '}'}, {'<', '>'}} {
-		open, closeCh := pair[0], pair[1]
-		for len(field) > 0 && field[len(field)-1] == closeCh {
-			if strings.Count(field, string(closeCh)) <= strings.Count(field, string(open)) {
-				break
-			}
-			field = field[:len(field)-1]
+	// Peel wrappers from the outside in, regardless of bracket type.
+	for len(field) > 0 {
+		closeCh := field[len(field)-1]
+		pair := strings.IndexByte(")]}>", closeCh)
+		if pair < 0 {
+			break
 		}
+		open := "([{<"[pair]
+		if strings.Count(field, string(closeCh)) <= strings.Count(field, string(open)) {
+			break
+		}
+		field = field[:len(field)-1]
 	}
 
 	return field

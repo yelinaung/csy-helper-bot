@@ -80,6 +80,9 @@ test:
   before_script:
   - export GOCACHE="$(pwd)/.cache/go-build"
   - export GOMODCACHE="$(pwd)/.cache/go-mod"
+  - curl --proto '=https' --tlsv1.2 -fsS https://sh.rustup.rs -o /tmp/ephyra-rustup.sh
+  - sh /tmp/ephyra-rustup.sh -y --profile minimal --default-toolchain 1.98.1
+  - . "$HOME/.cargo/env"
   script:
   - go test -v ./...
   - |
@@ -91,6 +94,11 @@ test:
       FuzzExplainPromptConstruction; do
       go test -run=^$ -fuzz="$target" -fuzztime=20s ./internal/bot
     done
+  - sh scripts/test-ephyra.sh
+  artifacts:
+    when: always
+    paths:
+    - tests/ephyra/.ephyra/
 
 semgrep-sast:
   stage: security

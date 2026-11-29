@@ -46,4 +46,8 @@ Thumbs.db
 # Hegel property-based testing
 .hegel/
 
+# Ephyra reports, replay database, and direct Cargo builds
+.ephyra/
+/tests/ephyra/target/
+
 .codegraph/

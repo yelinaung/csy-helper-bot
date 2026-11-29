@@ -1,0 +1,19 @@
+[package]
+name = "bot-ephyra"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+publish = false
+
+[dev-dependencies]
+base64 = "0.22"
+ephyra = "=0.0.1"
+serde_json = "1"
+
+[[test]]
+name = "properties"
+path = "properties.rs"
+
+[profile.release]
+debug-assertions = true
+overflow-checks = true

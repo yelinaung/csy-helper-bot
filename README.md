@@ -194,6 +194,70 @@ git push dokku master
 
 If the bot misses mentions in a group, disable Group Privacy Mode via [@BotFather](https://t.me/BotFather) → Bot Settings → Group Privacy → Turn off.
 
+## Property-Based Testing
+
+Hegel properties run with the ordinary Go suite (`mise run test`). Ephyra
+adds independent Rust generators and reference oracles against the real Go
+functions through a test-only JSON bridge. Neither the bridge nor Rust is
+part of the production binary.
+
+Install Rust 1.88 or newer with Cargo, then run:
+
+```bash
+mise run test-ephyra
+```
+
+The suite checks UTF-16 entity ranges against Rust's Unicode encoders, rune
+truncation against Rust's character iterator, Markdown normalization
+idempotence, and NUL-free, valid-UTF-8 Markdown output. Markdown inputs mix
+structured fragments with arbitrary bytes, including malformed UTF-8.
+Content-preservation checks also compare plain and formatted output for
+generated Unicode text, emphasis, inline/fenced code, and link labels.
+Bot-feature properties also check username allowlist normalization and
+whole-input rejection, stock quote and analysis command grammar with valid
+and invalid symbol characters, tweet-link rewrite ordering/deduplication/caps,
+nested URL wrappers with independently generated balanced parentheses,
+square brackets, and braces inside paths, and multi-user rate-limit traces
+against a request-history model. Rate-limit traces vary the limit and window,
+cross exact expiry boundaries, and include backward clock jumps without sleeping.
+Each property runs 1,000 cases by default. The command also runs Ephyra's
+generated checks of generator support, shrinking, and mutation.
+
+For a larger search or a reproducible seed:
+
+```bash
+EPHYRA_TESTS=10000 EPHYRA_SEED=42 mise run test-ephyra
+```
+
+For a longer multi-seed session, run each seed even if an earlier search
+finds a failure. Each command exits nonzero when any property fails:
+
+```bash
+for seed in 42 2026 8675309; do
+  EPHYRA_TESTS=20000 EPHYRA_SEED="$seed" mise run test-ephyra
+  result=$?
+  printf 'Seed %s exited with status %s\n' "$seed" "$result"
+done
+```
+
+Failures print a shrunk counterexample and an `EPHYRA_REPLAY=seed:iteration`
+value. Replay only the failing property, using the value from its report:
+
+```bash
+EPHYRA_REPLAY=123:456 sh scripts/test-ephyra.sh utf16_ranges_match_reference
+```
+
+Ephyra stores reports and remembered failures under `tests/ephyra/.ephyra/`.
+These local artifacts are ignored by Git; promote confirmed counterexamples
+to ordinary Go regression tests. GitHub and GitLab CI run the suite and
+retain its artifacts, including on failure. Dependencies are locked in the
+separate test crate; the Go module and existing Hegel tests are unchanged.
+
+Ephyra's LLVM coverage guidance cannot see into the Go subprocess. These
+tests use Ephyra's generation, shrinking, and replay, not automatic
+coverage-guided generator optimization. Use the Go coverage report to pick
+the next behavior to test and extend the generators and oracles together.
+
 ## Troubleshooting
 
 ### "Conflict: terminated by other getUpdates request"

@@ -16,6 +16,7 @@ csy-helper-bot
 *.exe
 *.test
 *.out
+tests/ephyra/
 
 # Config not needed in image
 .gitignore

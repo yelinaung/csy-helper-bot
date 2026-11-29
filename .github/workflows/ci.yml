@@ -137,6 +137,23 @@ jobs:
             go test -run=^$ -fuzz="$target" -fuzztime=20s ./internal/bot
           done
 
+      - name: Set up Rust for Ephyra
+        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: '1.98.1'
+
+      - name: Run Ephyra properties and generator checks
+        run: sh scripts/test-ephyra.sh
+
+      - name: Upload Ephyra reports and regressions
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ephyra-results
+          path: tests/ephyra/.ephyra/
+          include-hidden-files: true
+          if-no-files-found: ignore
+
       - name: Check coverage threshold
         run: |
           COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')

@@ -25,6 +25,10 @@ run = [
   "GOCACHE=$PWD/.cache/go-build GOMODCACHE=$PWD/.cache/go-mod go test -v -tags=integration ./...",
 ]
 
+[tasks."test-ephyra"]
+description = "Run Ephyra properties and generator checks (requires Rust 1.88+)"
+run = "sh scripts/test-ephyra.sh"
+
 [tasks.lint]
 description = "Run golangci-lint with project config"
 run = [

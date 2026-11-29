@@ -201,11 +201,7 @@ fn markdown_content() -> impl Gen<Value = String> {
     )
 }
 
-#[ephyra::test(tests = 1000)]
-fn markdown_preserves_generated_content(
-    #[ephyra(gen = markdown_content())] leaf: String,
-    #[ephyra(gen = gens::int(0u8..=6))] style: u8,
-) {
+fn markdown_example(leaf: &str, style: u8) -> (String, String, String) {
     let content = format!("left{leaf}right");
     let mut escaped = String::new();
     for ch in content.chars() {
@@ -214,7 +210,7 @@ fn markdown_preserves_generated_content(
         }
         escaped.push(ch);
     }
-    let (input, plain, formatted) = match style {
+    match style {
         0 => (content.clone(), content.clone(), escaped),
         1 => (
             format!("**{content}**"),
@@ -238,7 +234,7 @@ fn markdown_preserves_generated_content(
         ),
         5 => (
             format!("```\n{content}\n```"),
-            content.clone(),
+            format!("\n{content}\n"),
             format!("```\n{content}\n```"),
         ),
         6 => (
@@ -247,9 +243,49 @@ fn markdown_preserves_generated_content(
             format!("[{escaped}](https://example.com/path)"),
         ),
         _ => unreachable!(),
-    };
+    }
+}
+
+#[ephyra::test(tests = 1000)]
+fn markdown_preserves_generated_content(
+    #[ephyra(gen = markdown_content())] leaf: String,
+    #[ephyra(gen = gens::int(0u8..=6))] style: u8,
+) {
+    let (input, plain, formatted) = markdown_example(&leaf, style);
     let response = query(json!({"operation": "markdown", "bytes": input.as_bytes()}));
-    assert_eq!(bytes(&response, "plain"), plain.as_bytes());
+    assert_eq!(bytes(&response, "plain"), plain.trim().as_bytes());
+    assert_eq!(bytes(&response, "formatted"), formatted.as_bytes());
+}
+
+#[ephyra::test(tests = 1000)]
+fn markdown_preserves_adjacent_constructs(
+    #[ephyra(gen = gens::vec((gens::int(0u8..=6), markdown_content())).len(0..=32))] fragments: Vec<
+        (u8, String),
+    >,
+    newlines: bool,
+) {
+    let examples: Vec<_> = fragments
+        .iter()
+        .map(|(style, leaf)| markdown_example(leaf, *style))
+        .collect();
+    let separator = if newlines { "\n" } else { " " };
+    let input = examples
+        .iter()
+        .map(|e| e.0.as_str())
+        .collect::<Vec<_>>()
+        .join(separator);
+    let plain = examples
+        .iter()
+        .map(|e| e.1.as_str())
+        .collect::<Vec<_>>()
+        .join(separator);
+    let formatted = examples
+        .iter()
+        .map(|e| e.2.as_str())
+        .collect::<Vec<_>>()
+        .join(separator);
+    let response = query(json!({"operation": "markdown", "bytes": input.as_bytes()}));
+    assert_eq!(bytes(&response, "plain"), plain.trim().as_bytes());
     assert_eq!(bytes(&response, "formatted"), formatted.as_bytes());
 }
 
@@ -349,6 +385,30 @@ fn stock_commands_follow_grammar(
 }
 
 #[ephyra::test(tests = 1000)]
+fn stock_commands_reject_one_invalid_symbol_character(
+    #[ephyra(gen = gens::string_len(gens::pick_from("aAzZ09.-".chars().collect()), 1..=9))]
+    symbol: String,
+    #[ephyra(gen = gens::pick_from("_!@$/:?[]\\".chars().collect()))] invalid: char,
+    position: u8,
+) {
+    let at = usize::from(position) % (symbol.len() + 1);
+    let malformed = format!("{}{invalid}{}", &symbol[..at], &symbol[at..]);
+    for (command, ok_field, symbol_field) in [
+        ("!s", "ok", "symbol"),
+        ("!sa", "analysis_ok", "analysis_symbol"),
+    ] {
+        let valid = query(json!({"operation": "stock", "text": format!("{command} {symbol}")}));
+        assert_eq!(valid[ok_field], true);
+        assert_eq!(valid[symbol_field], symbol.to_ascii_uppercase());
+        // Length, whitespace, command prefix, and argument count stay valid:
+        // only the injected character can account for this rejection.
+        let rejected =
+            query(json!({"operation": "stock", "text": format!("{command} {malformed}")}));
+        assert_eq!(rejected[ok_field], false, "{command} {malformed}");
+    }
+}
+
+#[ephyra::test(tests = 1000)]
 fn tweet_rewrites_preserve_order_deduplicate_and_cap(
     #[ephyra(gen = gens::vec((gens::int(0u8..=3), gens::int(0u8..=15))).len(0..=32))] tweets: Vec<
         (u8, u8),
@@ -393,6 +453,41 @@ fn wrapped_urls_preserve_path_and_leave_only_the_question(
         path = format!("{open}{path}{close}");
     }
     let url = format!("https://example.com/{path}");
+    let mut token = url.clone();
+    for wrapper in wrappers {
+        let (open, close) = [('(', ')'), ('[', ']'), ('{', '}'), ('<', '>')][wrapper as usize];
+        token = format!("{open}{token}{close}");
+    }
+    let response = query(json!({
+        "operation": "urls", "text": format!("please {token}. explain"), "limit": 3,
+    }));
+    assert_eq!(response["urls"], json!([url]));
+    assert_eq!(response["question"], "please explain");
+}
+
+#[ephyra::test(tests = 1000)]
+fn url_brackets_preserve_sibling_groups_and_components(
+    #[ephyra(gen = gens::vec(gens::vec(gens::int(0u8..=2)).len(0..=4)).len(0..=8))] groups: Vec<
+        Vec<u8>,
+    >,
+    #[ephyra(gen = gens::vec(gens::int(0u8..=3)).len(0..=8))] wrappers: Vec<u8>,
+    #[ephyra(gen = gens::int(0u8..=2))] component: u8,
+) {
+    let mut content = String::from("page");
+    for (index, group) in groups.iter().enumerate() {
+        let mut sibling = format!("part{index}");
+        for bracket in group {
+            let (open, close) = [('(', ')'), ('[', ']'), ('{', '}')][*bracket as usize];
+            sibling = format!("{open}{sibling}{close}");
+        }
+        content.push_str(&sibling);
+    }
+    let url = match component {
+        0 => format!("https://example.com/{content}"),
+        1 => format!("https://example.com/path?query={content}"),
+        2 => format!("https://example.com/path#fragment={content}"),
+        _ => unreachable!(),
+    };
     let mut token = url.clone();
     for wrapper in wrappers {
         let (open, close) = [('(', ')'), ('[', ']'), ('{', '}'), ('<', '>')][wrapper as usize];

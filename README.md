@@ -212,13 +212,16 @@ truncation against Rust's character iterator, Markdown normalization
 idempotence, and NUL-free, valid-UTF-8 Markdown output. Markdown inputs mix
 structured fragments with arbitrary bytes, including malformed UTF-8.
 Content-preservation checks also compare plain and formatted output for
-generated Unicode text, emphasis, inline/fenced code, and link labels.
+generated Unicode text, emphasis, inline/fenced code, and link labels,
+individually and in mixed sequences separated by spaces or newlines.
 Bot-feature properties also check username allowlist normalization and
 whole-input rejection, stock quote and analysis command grammar with valid
-and invalid symbol characters, tweet-link rewrite ordering/deduplication/caps,
-nested URL wrappers with independently generated balanced parentheses,
-square brackets, and braces inside paths, and multi-user rate-limit traces
-against a request-history model. Rate-limit traces vary the limit and window,
+and invalid symbol characters, and otherwise-valid commands containing one
+injected invalid symbol character. Link properties check tweet-link rewrite
+ordering/deduplication/caps and nested URL wrappers independently of balanced
+parentheses, square brackets, and braces. URL content includes nested and
+sibling bracket groups in paths, queries, and fragments. Multi-user rate-limit
+traces compare against a request-history model, vary the limit and window,
 cross exact expiry boundaries, and include backward clock jumps without sleeping.
 Each property runs 1,000 cases by default. The command also runs Ephyra's
 generated checks of generator support, shrinking, and mutation.

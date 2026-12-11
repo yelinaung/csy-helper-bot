@@ -140,7 +140,7 @@ jobs:
       - name: Set up Rust for Ephyra
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          toolchain: '1.98.1'
+          toolchain: '1.100.1'
 
       - name: Run Ephyra properties and generator checks
         run: sh scripts/test-ephyra.sh

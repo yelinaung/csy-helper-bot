@@ -25,6 +25,7 @@ import (
 const (
 	mockChatID        = int64(-1001)
 	mockPrivateChatID = int64(42)
+	testPhotoPath     = "photos/pic.jpg"
 )
 
 // mockTelegramServer is a configurable Telegram Bot API stub. Unlike
@@ -574,13 +575,29 @@ func TestPhotoAskHandler_NotConfigured(t *testing.T) {
 func TestPhotoAskHandler_Success(t *testing.T) {
 	withTextExplainer(t, &capturingGenerator{})
 
-	srv := &mockTelegramServer{filePath: "photos/pic.jpg"}
+	srv := &mockTelegramServer{filePath: testPhotoPath}
 	b := newMockBot(t, srv)
 
 	photoAskHandler(context.Background(), b, photoUpdate())
 
 	if !strings.Contains(srv.last(), "explanation") {
 		t.Fatalf("expected explanation, got %q", srv.last())
+	}
+}
+
+func TestPhotoAskHandler_IncludesRepliedText(t *testing.T) {
+	gen := &capturingGenerator{}
+	withTextExplainer(t, gen)
+
+	srv := &mockTelegramServer{filePath: testPhotoPath}
+	b := newMockBot(t, srv)
+	update := photoUpdate()
+	update.Message.ReplyToMessage = &models.Message{Text: "the replied text"}
+
+	photoAskHandler(context.Background(), b, update)
+
+	if prompt := gen.capturedContents[0].Parts[0].Text; !strings.Contains(prompt, "the replied text") {
+		t.Fatalf("expected the replied text in the prompt, got %q", prompt)
 	}
 }
 
@@ -608,9 +625,10 @@ func photoUpdate() *models.Update {
 }
 
 func TestAnswerAskQuestion_Photo(t *testing.T) {
-	withTextExplainer(t, &capturingGenerator{})
+	gen := &capturingGenerator{}
+	withTextExplainer(t, gen)
 
-	srv := &mockTelegramServer{filePath: "photos/pic.jpg"}
+	srv := &mockTelegramServer{filePath: testPhotoPath}
 	b := newMockBot(t, srv)
 	photo := &models.PhotoSize{FileID: "file-1"}
 
@@ -628,6 +646,24 @@ func TestAnswerAskQuestion_Photo(t *testing.T) {
 	}
 	if !strings.Contains(got, "explanation") {
 		t.Fatalf("expected explanation, got %q", got)
+	}
+	if prompt := gen.capturedContents[0].Parts[0].Text; !strings.Contains(prompt, "quoted context") {
+		t.Fatalf("expected the quoted text in the prompt, got %q", prompt)
+	}
+}
+
+func TestAnswerAskQuestion_TextSkipsSearchWhenUnconfigured(t *testing.T) {
+	t.Setenv("PARALLEL_API_KEY", "")
+	gen := &capturingGenerator{}
+	withTextExplainer(t, gen)
+
+	if _, err := answerAskQuestion(context.Background(), nil, &models.Message{}, nil, "", "what is a mutex?", false); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Without Parallel configured there is no search-need classification,
+	// only the answer itself.
+	if gen.calls != 1 {
+		t.Fatalf("expected 1 Gemini call, got %d", gen.calls)
 	}
 }
 
@@ -652,6 +688,9 @@ func TestSendOrEditExplainResult(t *testing.T) {
 		if !strings.Contains(srv.lastMessage, "answer") {
 			t.Fatalf("expected edited answer, got %q", srv.lastMessage)
 		}
+		if srv.requestCount() != 1 || !strings.HasSuffix(srv.lastMethod(), "editMessageText") {
+			t.Fatalf("expected a single edit, got %d calls ending in %q", srv.requestCount(), srv.lastMethod())
+		}
 	})
 
 	t.Run("falls back to plain edit", func(t *testing.T) {
@@ -660,6 +699,9 @@ func TestSendOrEditExplainResult(t *testing.T) {
 		sendOrEditExplainResult(context.Background(), b, update, &models.Message{ID: 1}, nil, "**answer**")
 		if !strings.Contains(srv.lastMessage, "answer") {
 			t.Fatalf("expected fallback answer, got %q", srv.lastMessage)
+		}
+		if srv.requestCount() != 2 || !strings.HasSuffix(srv.lastMethod(), "editMessageText") {
+			t.Fatalf("expected two edits and no send, got %d calls ending in %q", srv.requestCount(), srv.lastMethod())
 		}
 	})
 
@@ -704,7 +746,7 @@ func TestExplainErrorToUserText(t *testing.T) {
 
 func TestDownloadTelegramPhoto(t *testing.T) {
 	t.Run("success", func(t *testing.T) {
-		srv := &mockTelegramServer{filePath: "photos/pic.jpg"}
+		srv := &mockTelegramServer{filePath: testPhotoPath}
 		b := newMockBot(t, srv)
 
 		image, mimeType, err := downloadTelegramPhoto(context.Background(), b, "file-1")
@@ -719,6 +761,32 @@ func TestDownloadTelegramPhoto(t *testing.T) {
 		}
 	})
 
+	t.Run("uses the file extension when the content is not recognized", func(t *testing.T) {
+		srv := &mockTelegramServer{filePath: "photos/pic.png", fileContent: []byte("not image magic")}
+		b := newMockBot(t, srv)
+
+		_, mimeType, err := downloadTelegramPhoto(context.Background(), b, "file-1")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if mimeType != "image/png" {
+			t.Fatalf("expected image/png, got %q", mimeType)
+		}
+	})
+
+	t.Run("reads one byte past the limit so oversized images are caught", func(t *testing.T) {
+		srv := &mockTelegramServer{filePath: testPhotoPath, fileContent: make([]byte, maxImageBytes+1)}
+		b := newMockBot(t, srv)
+
+		image, _, err := downloadTelegramPhoto(context.Background(), b, "file-1")
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if len(image) != maxImageBytes+1 {
+			t.Fatalf("expected %d bytes, got %d", maxImageBytes+1, len(image))
+		}
+	})
+
 	t.Run("empty file path", func(t *testing.T) {
 		srv := &mockTelegramServer{filePath: ""}
 		b := newMockBot(t, srv)
@@ -729,7 +797,7 @@ func TestDownloadTelegramPhoto(t *testing.T) {
 	})
 
 	t.Run("get file error", func(t *testing.T) {
-		srv := &mockTelegramServer{filePath: "photos/pic.jpg", failPrefixes: []string{"getFile"}}
+		srv := &mockTelegramServer{filePath: testPhotoPath, failPrefixes: []string{"getFile"}}
 		b := newMockBot(t, srv)
 
 		if _, _, err := downloadTelegramPhoto(context.Background(), b, "file-1"); err == nil {
@@ -738,7 +806,7 @@ func TestDownloadTelegramPhoto(t *testing.T) {
 	})
 
 	t.Run("download http error", func(t *testing.T) {
-		srv := &mockTelegramServer{filePath: "photos/pic.jpg", failPrefixes: []string{"/file/"}}
+		srv := &mockTelegramServer{filePath: testPhotoPath, failPrefixes: []string{"/file/"}}
 		b := newMockBot(t, srv)
 
 		if _, _, err := downloadTelegramPhoto(context.Background(), b, "file-1"); err == nil {
@@ -750,6 +818,10 @@ func TestDownloadTelegramPhoto(t *testing.T) {
 func TestTruncateFileID(t *testing.T) {
 	if got := truncateFileID("short"); got != "short" {
 		t.Fatalf("expected short id unchanged, got %q", got)
+	}
+	exact := strings.Repeat("b", 16)
+	if got := truncateFileID(exact); got != exact {
+		t.Fatalf("expected 16-char id unchanged, got %q", got)
 	}
 	long := strings.Repeat("a", 40)
 	got := truncateFileID(long)

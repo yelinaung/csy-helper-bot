@@ -46,6 +46,9 @@ If the question or the quoted/replied message contains a link, the bot fetches t
     GEMINI_MODEL=gemini-3.8-flash
     # optional (defaults to 60)
     GEMINI_TIMEOUT_SECONDS=60
+    # optional: send only Gemini traffic through an HTTP proxy, for hosts
+    # whose IP Google rejects with "User location is not supported"
+    GEMINI_PROXY_URL=http://proxy-host:8888
     # Stock analysis (optional — requires GEMINI_API_KEY + EXA_API_KEY)
     STOCK_ANALYSIS_ENABLED=true
     EXA_API_KEY=your_exa_key_here

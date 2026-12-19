@@ -832,7 +832,12 @@ func isBlockedFinishReason(reason genai.FinishReason) bool {
 		genai.FinishReasonImageProhibitedContent,
 		genai.FinishReasonNoImage,
 		genai.FinishReasonImageRecitation,
-		genai.FinishReasonImageOther:
+		genai.FinishReasonImageOther,
+		genai.FinishReasonMissingThoughtSignature,
+		genai.FinishReasonMalformedResponse,
+		genai.FinishReasonEscalation,
+		genai.FinishReasonPupLimitedDisabled,
+		genai.FinishReasonModelArmor:
 		return true
 	default:
 		return true

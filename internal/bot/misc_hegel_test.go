@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"hegel.dev/go/hegel"
+	"hegel.dev/go/hegel/temporal"
 )
 
 // TestShouldRespondInBurmese_Commutative verifies that the order of
@@ -68,7 +69,7 @@ func TestShouldRespondInBurmese_Idempotent(t *testing.T) {
 func TestHistoricalDateRangeUTC_Invariant(t *testing.T) {
 	hegel.Test(t, func(ht *hegel.T) {
 		days := hegel.Draw(ht, hegel.Integers(1, 90))
-		now := hegel.Draw(ht, hegel.Datetimes())
+		now := hegel.Draw(ht, temporal.Datetimes())
 		dr := historicalDateRangeUTC(now, days)
 
 		// Property: range spans exactly days * 24h.

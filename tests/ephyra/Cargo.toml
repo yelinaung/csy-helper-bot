@@ -6,7 +6,7 @@ rust-version = "1.88"
 publish = false
 
 [dev-dependencies]
-base64 = "0.22"
+base64 = "0.23"
 ephyra = "=0.0.1"
 serde_json = "1"
 

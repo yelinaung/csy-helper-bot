@@ -203,12 +203,9 @@ func newStockAnalyzer(ctx context.Context, apiKey, model string, timeout time.Du
 		maxOutputTokens = defaultAnalysisMaxOutputTokens
 	}
 
-	client, err := genai.NewClient(ctx, &genai.ClientConfig{
-		APIKey:  apiKey,
-		Backend: genai.BackendGeminiAPI,
-	})
+	client, err := newGeminiClient(ctx, apiKey)
 	if err != nil {
-		return nil, fmt.Errorf("failed to create Gemini client: %w", err)
+		return nil, err
 	}
 
 	return &stockAnalyzer{

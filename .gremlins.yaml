@@ -1,0 +1,9 @@
+# Gremlins mutation testing config. Run with `mise run mutation`.
+# Reference: https://gremlins.dev/latest/usage/configuration/
+unleash:
+  output: .cache/gremlins/report.json
+  exclude-files:
+    # The mise tasks keep the Go module cache in .cache/go-mod.
+    - "^\\.cache/"
+    - "^cmd/"
+    - "^tests/"

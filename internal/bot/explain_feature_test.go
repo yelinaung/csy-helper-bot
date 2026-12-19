@@ -210,12 +210,40 @@ func TestShouldRespondInBurmese(t *testing.T) {
 	if shouldRespondInBurmese(testBotMention+" explain me this", "ဆရာငှက်အခွေတွေ ထည့်ထားဒယ်") != true {
 		t.Fatal("expected Burmese quote text to trigger Burmese response")
 	}
+
+	// Each Myanmar block is inclusive at both ends; the runes just outside
+	// belong to other scripts.
+	edges := []struct {
+		r    rune
+		want bool
+	}{
+		{0x0FFF, false},
+		{0x1000, true},
+		{0x109F, true},
+		{0x10A0, false},
+		{0xA9DF, false},
+		{0xA9E0, true},
+		{0xA9FF, true},
+		{0xAA00, false},
+		{0xAA5F, false},
+		{0xAA60, true},
+		{0xAA7F, true},
+		{0xAA80, false},
+		{0xD55C, false},
+		{0x1F600, false},
+	}
+	for _, e := range edges {
+		if got := shouldRespondInBurmese(string(e.r)); got != e.want {
+			t.Errorf("shouldRespondInBurmese(U+%04X) = %v, want %v", e.r, got, e.want)
+		}
+	}
 }
 
 type capturingGenerator struct {
 	capturedModel    string
 	capturedContents []*genai.Content
 	capturedConfig   *genai.GenerateContentConfig
+	calls            int
 }
 
 func (c *capturingGenerator) GenerateContent(
@@ -224,6 +252,7 @@ func (c *capturingGenerator) GenerateContent(
 	contents []*genai.Content,
 	config *genai.GenerateContentConfig,
 ) (*genai.GenerateContentResponse, error) {
+	c.calls++
 	c.capturedModel = model
 	c.capturedContents = contents
 	c.capturedConfig = config
@@ -482,6 +511,20 @@ func TestIsQuotedFromBot(t *testing.T) {
 			t.Fatal("expected false")
 		}
 	})
+
+	t.Run("falls back to IsBot when the bot ID is unknown", func(t *testing.T) {
+		botUserID = 0
+		defer func() { botUserID = 42 }()
+
+		fromBot := &models.Message{ReplyToMessage: &models.Message{From: &models.User{ID: 99, IsBot: true}}}
+		if !isQuotedFromBot(fromBot) {
+			t.Fatal("expected true for a reply to a bot")
+		}
+		fromUser := &models.Message{ReplyToMessage: &models.Message{From: &models.User{ID: 0}}}
+		if isQuotedFromBot(fromUser) {
+			t.Fatal("expected false for a reply to a user")
+		}
+	})
 }
 
 func TestShouldHandleAskMention(t *testing.T) {
@@ -694,6 +737,23 @@ func TestExtractAskQuestion(t *testing.T) {
 			Text: testBotMention + " " + testMutexQuestion,
 			Entities: []models.MessageEntity{
 				{Type: models.MessageEntityTypeMention, Offset: 0, Length: len(testBotMention)},
+			},
+		}
+		got := extractAskQuestion(msg)
+		if got != testMutexQuestion {
+			t.Fatalf("expected %q, got %q", testMutexQuestion, got)
+		}
+	})
+
+	t.Run("uses the mention entity, not an earlier handle in code", func(t *testing.T) {
+		// Telegram marks only the real mention; the handle quoted in a code
+		// span carries a code entity, so the question follows the second one.
+		prefix := "use " + testBotMention + " like this: "
+		msg := &models.Message{
+			Text: prefix + testBotMention + " " + testMutexQuestion,
+			Entities: []models.MessageEntity{
+				{Type: models.MessageEntityTypeCode, Offset: 4, Length: len(testBotMention)},
+				{Type: models.MessageEntityTypeMention, Offset: len(prefix), Length: len(testBotMention)},
 			},
 		}
 		got := extractAskQuestion(msg)
@@ -1434,6 +1494,57 @@ func TestMentionAndSuffixFromText_CaseInsensitive(t *testing.T) {
 	}
 }
 
+func TestIsTelegramUsernameChar(t *testing.T) {
+	// The bytes just outside each range ('`', '{', '@', '[', '/', ':')
+	// must not extend a username, or "@bot:" would never match.
+	for _, b := range []byte("_azAZ09") {
+		if !isTelegramUsernameChar(b) {
+			t.Errorf("isTelegramUsernameChar(%q) = false, want true", b)
+		}
+	}
+	for _, b := range []byte("`{@[/:-. ") {
+		if isTelegramUsernameChar(b) {
+			t.Errorf("isTelegramUsernameChar(%q) = true, want false", b)
+		}
+	}
+}
+
+func TestUTF16EntityRangeToByteRange_SurrogateEdge(t *testing.T) {
+	// U+FFFF is the last rune that fits one UTF-16 unit; U+10000 is the
+	// first that needs a surrogate pair.
+	cases := []struct {
+		name      string
+		prefix    string
+		offset    int
+		wantStart int
+	}{
+		{"BMP rune counts one unit", "\uffff", 1, 3},
+		{"astral rune counts two units", "\U00010000", 2, 4},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			text := c.prefix + "@bot"
+			start, end, ok := utf16EntityRangeToByteRange(text, c.offset, 4)
+			if !ok || start != c.wantStart || end != len(text) {
+				t.Fatalf("got (%d, %d, %v), want (%d, %d, true)", start, end, ok, c.wantStart, len(text))
+			}
+		})
+	}
+}
+
+func TestMentionAndSuffixAtEntity(t *testing.T) {
+	text := "hi @bot explain"
+	mention, suffix, ok := mentionAndSuffixAtEntity(text, &models.MessageEntity{Offset: 3, Length: 4})
+	if !ok || mention != "@bot" || suffix != " explain" {
+		t.Fatalf("got (%q, %q, %v), want (\"@bot\", \" explain\", true)", mention, suffix, ok)
+	}
+
+	_, _, ok = mentionAndSuffixAtEntity(text, &models.MessageEntity{Offset: 40, Length: 4})
+	if ok {
+		t.Fatal("expected an entity past the end of the text to be rejected")
+	}
+}
+
 func TestExtractPhotoAskQuestion(t *testing.T) {
 	prevMention := botMention
 	botMention = testBotMention
@@ -1448,6 +1559,21 @@ func TestExtractPhotoAskQuestion(t *testing.T) {
 					Offset: 0,
 					Length: len(testBotMention),
 				},
+			},
+		}
+		got := extractPhotoAskQuestion(msg)
+		if got != "what is this?" {
+			t.Fatalf("expected 'what is this?', got %q", got)
+		}
+	})
+
+	t.Run("uses the caption mention entity, not an earlier handle in code", func(t *testing.T) {
+		prefix := "use " + testBotMention + " like this: "
+		msg := &models.Message{
+			Caption: prefix + testBotMention + " what is this?",
+			CaptionEntities: []models.MessageEntity{
+				{Type: models.MessageEntityTypeCode, Offset: 4, Length: len(testBotMention)},
+				{Type: models.MessageEntityTypeMention, Offset: len(prefix), Length: len(testBotMention)},
 			},
 		}
 		got := extractPhotoAskQuestion(msg)

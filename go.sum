@@ -188,3 +188,5 @@ google.golang.org/protobuf v1.36.12 h1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fw
 google.golang.org/protobuf v1.36.12/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
 hegel.dev/go/hegel v0.10.4 h1:tPihH/lBXNDEGqGLTSXgzV+3HHyxT6BAvq8uh4RCH/c=
 hegel.dev/go/hegel v0.10.4/go.mod h1:32oDGA+F4vXA9fLQ/IoyZGIKir8JWjop3fcb6LNs2t4=
+hegel.dev/go/hegel v0.10.6 h1:J0k9C8cPa/SU9ayCUuEZt+6AgUdbeRSZ3fpatsw7gLE=
+hegel.dev/go/hegel v0.10.6/go.mod h1:32oDGA+F4vXA9fLQ/IoyZGIKir8JWjop3fcb6LNs2t4=

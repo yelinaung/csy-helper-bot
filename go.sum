@@ -194,3 +194,5 @@ hegel.dev/go/hegel v0.10.4 h1:tPihH/lBXNDEGqGLTSXgzV+3HHyxT6BAvq8uh4RCH/c=
 hegel.dev/go/hegel v0.10.4/go.mod h1:32oDGA+F4vXA9fLQ/IoyZGIKir8JWjop3fcb6LNs2t4=
 hegel.dev/go/hegel v0.10.6 h1:J0k9C8cPa/SU9ayCUuEZt+6AgUdbeRSZ3fpatsw7gLE=
 hegel.dev/go/hegel v0.10.6/go.mod h1:32oDGA+F4vXA9fLQ/IoyZGIKir8JWjop3fcb6LNs2t4=
+hegel.dev/go/hegel v0.11.2 h1:AXGs5nsDtXa1+DuS+cguwuozcG0ZWRFTX7e/xxuD38Q=
+hegel.dev/go/hegel v0.11.2/go.mod h1:xdph8WaOn+lLsWN0niXDviWSSl2Q2Q9m7PaZTm8heE4=
